@@ -22,30 +22,30 @@ const { useSQLiteAuthState, getAllSessions, deleteSession } = require('./databas
 // Contender service
 const ContenderReceiverServer = require('./server/contenderReceiver');
 
-
 // Message handler
 const handleIncomingMessage = require('./handler/messageHandler');
 const { startAutoNewsScheduler, stopAutoNewsScheduler } = require('./handler/features/autoNews');
 
-store.readFromFile()
-setInterval(() => store.writeToFile(), 10000)
-//console.log(store.contacts)
+store.readFromFile();
+setInterval(() => store.writeToFile(), 10000);
+
 // Memory optimization - Force garbage collection if available
 setInterval(() => {
-    if (global.gc) {
-        global.gc()
-        console.log('🧹 Garbage collection completed')
-    }
-}, 60_000) // every 1 minute
+  if (global.gc) {
+    global.gc();
+    console.log('🧹 Garbage collection completed');
+  }
+}, 60_000); // every 1 minute
 
 // Memory monitoring - Restart if RAM gets too high
 setInterval(() => {
-    const used = process.memoryUsage().rss / 1024 / 1024
-    if (used > 700) {
-        console.log('⚠️ RAM too high (>700MB), restarting bot...')
-        process.exit(1) // Panel will auto-restart
-    }
-}, 30_000) // check every 30 seconds
+  const used = process.memoryUsage().rss / 1024 / 1024;
+  if (used > 700) {
+    console.log('⚠️ RAM too high (>700MB), restarting bot...');
+    process.exit(1); // Panel will auto-restart
+  }
+}, 30_000); // check every 30 seconds
+
 // Handle process termination
 process.on('SIGINT', async () => {
   console.log('\n🛑 Received SIGINT. Stopping bot gracefully...');
@@ -125,6 +125,7 @@ const BOT_OWNER_NUMBER = '2348026977793'; // CHANGE THIS to your number
 const groupCache = new NodeCache({ stdTTL: 3600, useClone: false });
 let manualShutdown = false;
 let restartReason = null;
+
 /* ─────────── BOOT SEQUENCE ─────────── */
 
 async function bootSequence() {
@@ -151,8 +152,6 @@ async function bootSequence() {
 // Detect restart source if not explicitly provided
 const restartSource = detectRestartSource();
 
-
-
 async function startBot({ restartType = 'manual', source = restartSource } = {}) {
   manualShutdown = false;
   const baileys = await getBaileys();
@@ -168,8 +167,7 @@ async function startBot({ restartType = 'manual', source = restartSource } = {})
 
   try {
     const authId = '123456';
-    
-  
+
     let phoneNumber;
     let pairingMethod;
 
@@ -185,24 +183,26 @@ async function startBot({ restartType = 'manual', source = restartSource } = {})
     }
 
     const { state, saveCreds } = await useSQLiteAuthState(authId, phoneNumber);
-    const version = await fetchLatestBaileysVersion();
+    const { version } = await fetchLatestBaileysVersion();
     let qrShown = false;
     let pairingRequested = false;
-    const msgRetryCounterCache = new NodeCache()
+    const msgRetryCounterCache = new NodeCache();
+
     sock = makeWASocket({
+      version,
       auth: state,
       browser: Browsers.ubuntu('Chrome'),
       logger: pino({
-          level: "info",
-          base: { module: "BAILEYS" },
-          transport: {
-              target: "pino-pretty",
-              options: {
-                  colorize: true,
-                  translateTime: "HH:MM",
-                  ignore: "pid,hostname",
-              },
+        level: "info",
+        base: { module: "BAILEYS" },
+        transport: {
+          target: "pino-pretty",
+          options: {
+            colorize: true,
+            translateTime: "HH:MM",
+            ignore: "pid,hostname",
           },
+        },
       }),
       printQRInTerminal: false,
       markOnlineOnConnect: false,
@@ -212,24 +212,23 @@ async function startBot({ restartType = 'manual', source = restartSource } = {})
       keepAliveIntervalMs: 10000,
       reconnectIntervalMs: 5000,
       getMessage: async (key) => {
-        const msg = await store.loadMessage(key.remoteJid, key.id)
-        return msg?.message || undefined
+        const msg = await store.loadMessage(key.remoteJid, key.id);
+        return msg?.message || undefined;
       },
       syncFullHistory: true,
-      groupMetadataCache: key => groupCache.get(key),
-      groupMetadataCacheSet: (key, value) => groupCache.set(key, value),
-      msgRetryCounterCache
-      
+      cachedGroupMetadata: async (jid) => groupCache.get(jid),
+      msgRetryCounterCache,
     });
 
     sock.decodeJid = (jid) => {
-      if (!jid) return jid
+      if (!jid) return jid;
       if (/:\d+@/gi.test(jid)) {
-        const decode = jidDecode(jid) || {}
-        return (decode.user && decode.server) ? `${decode.user}@${decode.server}` : jid
+        const decode = jidDecode(jid) || {};
+        return (decode.user && decode.server) ? `${decode.user}@${decode.server}` : jid;
       }
-      return jid
-    }
+      return jid;
+    };
+
     store.bind(sock.ev, { decodeJid: sock.decodeJid });
     sock.authState = { saveCreds };
 
@@ -244,11 +243,11 @@ async function startBot({ restartType = 'manual', source = restartSource } = {})
 
         // Handle post-connection actions based on restart type
         if (restarting) {
-         console.log(`✅ Reconnected after ${restartReason} restart`);
-          
+          console.log(`✅ Reconnected after ${restartReason} restart`);
+
           // Send appropriate online message based on restart type
           if (restartReason === 'crash') {
-            await sendRestartMessage(sock, phoneNumber, { 
+            await sendRestartMessage(sock, phoneNumber, {
               type: 'crash',
               additionalInfo: '🔄 System recovered from unexpected termination.'
             });
@@ -276,54 +275,56 @@ async function startBot({ restartType = 'manual', source = restartSource } = {})
           });
         }
 
-      
-        
         // Start contender receiver server
         console.log('🚀 [CONTENDERS] Starting contender receiver server...');
         const contenderServer = new ContenderReceiverServer(sock);
         contenderServer.start();
         startAutoNewsScheduler(sock);
-        
-       
-
       }
 
       if (connection === 'close') {
-      stopAutoNewsScheduler(sock);
-      const code = lastDisconnect?.error?.output?.statusCode;
-      const loggedOut = code === DisconnectReason.loggedOut;
+        stopAutoNewsScheduler(sock);
 
-      console.log('⚠️ Connection closed:', code);
+        const code = lastDisconnect?.error?.output?.statusCode;
+        const errMsg = lastDisconnect?.error?.message || '';
+        const loggedOut = code === DisconnectReason.loggedOut;
+        const isTimeout =
+          code === DisconnectReason.timedOut ||
+          code === DisconnectReason.connectionLost ||
+          code === 408 ||
+          /connection was lost|timed out/i.test(errMsg);
 
-      if (loggedOut) {
-        console.log('🚫 Logged out — clearing session');
-        deleteSession(authId, phoneNumber);
-        process.exit(0);
-      }
+        console.log(`⚠️ Connection closed: ${code ?? 'unknown'} (${errMsg || 'no message'})`);
 
-      // Manual stop -> don't restart
-      if (manualShutdown) {
+        if (loggedOut) {
+          console.log('🚫 Logged out — clearing session');
+          deleteSession(authId, phoneNumber);
+          process.exit(0);
+        }
+
+        if (manualShutdown) {
           console.log('🛑 Manual shutdown detected — no restart');
           return;
         }
 
-    // Unexpected disconnect -> restart
-        console.log('🔄 Auto-restart triggered');
+        // Prevent double restarts if multiple close events fire back-to-back
+        if (restarting) {
+          console.log('⏳ Restart already in progress — skipping duplicate trigger');
+          return;
+        }
 
-        const restartType =
-        lastDisconnect?.error?.isTemporary
-            ? 'temporary'
-            : 'crash';
-
+        const restartType = isTimeout ? 'temporary' : 'crash';
         restartReason = restartType;
         restarting = true;
+
+        console.log(isTimeout ? '🔄 Timeout / connection lost — restarting...' : '🔄 Auto-restart triggered');
 
         await restartBot({
           type: restartType,
           sock,
           phoneNumber,
           source: 'connection_close',
-          additionalInfo: `🔌 Connection closed with code: ${code}`
+          additionalInfo: `🔌 Connection closed with code: ${code} (${errMsg})`
         });
       }
 
@@ -337,12 +338,10 @@ async function startBot({ restartType = 'manual', source = restartSource } = {})
         console.log('│ ' + '2. Tap Menu > Linked Devices > Link a Device'.padEnd(47) + '│');
         console.log('│ ' + '3. Point your phone at the QR code'.padEnd(47) + '│');
         console.log('└' + '─'.repeat(48) + '┘\n');
-        
+
         try {
-          // Generate QR code
           qrTerminal.generate(qr, { small: true });
-          
-          // Show WhatsApp web link as fallback
+
           const qrCode = qr.split('@')[1];
           if (qrCode) {
             console.log('\n🔗 Or use this link if scanning fails:');
@@ -357,17 +356,24 @@ async function startBot({ restartType = 'manual', source = restartSource } = {})
       // Pairing code
       if (pairingMethod === 'pairingCode' && qr && !pairingRequested) {
         pairingRequested = true;
-        const code = await sock.requestPairingCode(phoneNumber);
-        console.log('🔐 Pairing Code:', code.match(/.{1,4}/g).join('-'));
+        try {
+          const code = await sock.requestPairingCode(phoneNumber);
+          if (code) {
+            console.log('🔐 Pairing Code:', code.match(/.{1,4}/g)?.join('-') || code);
+          }
+        } catch (err) {
+          pairingRequested = false;
+          console.error('❌ Failed to request pairing code:', err.message);
+        }
       }
     });
+
     sock.ev.on('creds.update', saveCreds);
 
     sock.ev.on('messages.upsert', ({ messages }) => {
-      const msg = messages[0];
-      if (msg.key.id.startsWith('BAE5') && msg.key.id.length === 16) return
-
-      if (!msg.message) return;
+      const msg = messages?.[0];
+      if (!msg?.key?.id || !msg.message) return;
+      if (msg.key.id.startsWith('BAE5') && msg.key.id.length === 16) return;
 
       handleIncomingMessage({ authId, sock, msg, phoneNumber });
     });
@@ -378,18 +384,15 @@ async function startBot({ restartType = 'manual', source = restartSource } = {})
     // });
 
     sock.ev.on('groups.update', (updates) => {
-  for (const update of updates) {
-    if (update.id) {
-      groupCache.del(update.id); // 🔥 invalidate cache
-      console.log(`♻️ Group cache refreshed: ${update.id}`);
-    }
-  }
-});
-
+      for (const update of updates) {
+        if (update.id) {
+          groupCache.del(update.id); // 🔥 invalidate cache
+          console.log(`♻️ Group cache refreshed: ${update.id}`);
+        }
+      }
+    });
 
     sock.ev.on('group-participants.update', async (update) => {
-      //console.log('group participants update:', update);
-      // Handle group participant updates (welcome, goodbye, etc.)
       try {
         const handleGroupParticipantsUpdate = require('./handler/features/welcome');
         await handleGroupParticipantsUpdate(sock, update, groupCache);
@@ -406,14 +409,8 @@ async function startBot({ restartType = 'manual', source = restartSource } = {})
         console.error('Error in join request handler:', err);
       }
     });
-
-    // Send online message to owner
-    // if (restartType === 'manual') {
-    //   await sendRestartMessage(sock, phoneNumber, { type: 'initial', additionalInfo: `Bot started successfully on ${phoneNumber}.` });
-    // }
-
   } catch (err) {
-    console.error('❌ Failed to start bot:', err.message); 
+    console.error('❌ Failed to start bot:', err.message);
     process.exit(1);
   }
 }
@@ -427,12 +424,10 @@ async function getGroupMetadataCached(sock, groupId, cache) {
   return metadata;
 }
 
-
 /* ─────────── STOP BOT ─────────── */
 
 async function stopBot(saveSession = true) {
   try {
-
     manualShutdown = true;
     restarting = true;
 
@@ -459,7 +454,6 @@ async function stopBot(saveSession = true) {
     }
 
     console.log('🛑 Bot stopped manually');
-
   } catch (err) {
     console.error('❌ Stop error:', err.message);
   }
