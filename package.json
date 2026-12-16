@@ -82,8 +82,8 @@
     "nodemon": "3.1.10"
   },
   "allowScripts": {
-    "bcrypt@6.0.0": true,
-    "better-sqlite3@12.11.1": true,
-    "ffmpeg-static@5.2.0": true
+    "bcrypt": true,
+    "better-sqlite3": true,
+    "ffmpeg-static": true
   }
 }
