@@ -215,7 +215,7 @@ async function startBot({ restartType = 'manual', source = restartSource } = {})
         const msg = await store.loadMessage(key.remoteJid, key.id);
         return msg?.message || undefined;
       },
-      syncFullHistory: true,
+      syncFullHistory: false,
       cachedGroupMetadata: async (jid) => groupCache.get(jid),
       msgRetryCounterCache,
     });
